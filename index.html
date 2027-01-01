@@ -95,7 +95,7 @@ function render(){
  $('pitch').innerHTML=h;
  $('teams').innerHTML=G.map((g,ti)=>{const t=S.t[ti];
   const li=i=>{const p=g.p[i];return`<button class="li${p.ro||p.out?' out':''}" data-t="${ti}" data-p="${i}"><b>${esc(p.n)}</b> ${esc(p.name)} ${icons(p)}</button>`};
-  return`<section style="border-top:6px solid ${t.color}"><h2>${esc(t.name)}</h2>DT: ${esc(t.dt||'sin cargar')}
+  return`<section style="border-top:6px solid ${t.color}"><label>Nombre del equipo <input data-n="${ti}" value="${esc(t.name)}"></label>DT: ${esc(t.dt||'sin cargar')}
   <label>Formación <select data-f="${ti}">${opts(t.form)}</select></label>
   <div class="row">${['Córners','Faltas','Offsides','Remates'].map(c=>`<button data-c="${c}" data-t="${ti}" title="Sumar">${c}: <b>${t.c[c]||0}</b> +</button><button data-c="${c}" data-t="${ti}" data-d="-1" aria-label="Restar ${c}">−</button>`).join('')}</div>
   <h2>En cancha</h2>${g.xi.map(li).join('')}<h2>Banco y reemplazados</h2>${g.p.map((_,i)=>g.xi.includes(i)?'':li(i)).join('')}</section>`}).join('');
@@ -111,11 +111,16 @@ function player(t,p){
  const g=G[t],x=g.p[p],on=g.xi.includes(p),d=$('dlg');
  const bench=g.p.map((q,i)=>!g.xi.includes(i)&&!q.out&&!q.ro?`<option value="${i}">${esc(q.n+' '+q.name)}</option>`:'').join('');
  d.innerHTML=`<h2>${esc(x.n+' '+x.name)} ${icons(x)}</h2>
+ <div class="row">Número <input id="num" type="number" min="1" max="99" value="${esc(x.n)}"> Nombre <input id="nom" value="${esc(x.name)}"><button id="ed">Guardar datos</button></div>
  <label>Minuto<input id="min" value="${minute()}" size="7"></label>
  <div class="row">${Object.keys(TYPES).filter(k=>k!='camb').map(k=>`<button data-k="${k}">${TYPES[k]}</button>`).join('')}</div>
  ${on&&!x.ro&&bench?`<div class="row">Entra <select id="in">${bench}</select><button data-k="camb">🔁 Hacer cambio</button></div>`:''}
  <div class="row"><button data-k="">Cerrar</button></div>`;
- d.onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k;
+ d.onclick=e=>{if(e.target.id=='ed'){const n=+$('num').value;
+   if(!Number.isInteger(n)||n<1||n>99||g.p.some((q,i)=>i!=p&&+q.n==n)){e.target.textContent='Número inválido o repetido';return}
+   const T=S.t[t],a=T.tit.split('\n').filter(l=>l.trim()),s=T.sup.split('\n').filter(l=>l.trim()),line=n+' '+$('nom').value.trim();
+   if(p<11)a[p]=line;else s[p-11]=line;T.tit=a.join('\n');T.sup=s.join('\n');d.close();render();return}
+  const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k;
   if(k){S.log.push({t,p,k,m:$('min').value,q:k=='camb'?+$('in').value:undefined})}d.close();render()};
  d.showModal();
 }
@@ -129,6 +134,7 @@ function config(){
  <label>Suplentes<textarea id="sup${i}" rows="7">${esc(t.sup)}</textarea></label>`).join('')+'<div class="row"><button id="ok">Guardar equipos</button><button id="no">Cancelar</button></div>';
  d.onclick=e=>{if(e.target.id=='ok'){
    if([0,1].some(i=>parse($('tit'+i).value).length!=11)){e.target.textContent='Tienen que ser 11 titulares por equipo';return}
+   if([0,1].some(i=>{const n=parse($('tit'+i).value+'\n'+$('sup'+i).value).map(x=>+x.n);return n.some(v=>v<1||v>99)||new Set(n).size<n.length})){e.target.textContent='Usá números del 1 al 99, sin repetir en un equipo';return}
    S.t.forEach((t,i)=>['name','color','form','dt','tit','sup'].forEach(k=>t[k]=$(k+i).value));d.close();render()}
   if(e.target.id=='no')d.close()};
  d.showModal();
@@ -139,7 +145,7 @@ document.querySelector('main').onclick=e=>{const b=e.target.closest('button');if
  else if(a.del){S.log.splice(+a.del,1);render()}
 };
 $('cfg').onclick=config;
-$('teams').onchange=e=>{const i=e.target.dataset.f;if(i!==undefined){S.t[i].form=e.target.value;render()}};
+$('teams').onchange=e=>{const i=e.target.dataset.f,n=e.target.dataset.n;if(n!==undefined){S.t[n].name=e.target.value;render()}if(i!==undefined){S.t[i].form=e.target.value;render()}};
 $('undo').onclick=()=>{S.log.pop();render()};
 $('play').onclick=()=>{if(S.since){S.ms=elapsed();S.since=0}else S.since=Date.now();render()};
 $('rc').onclick=()=>{S.ms=0;S.since=0;render()};
