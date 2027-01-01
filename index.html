@@ -98,7 +98,7 @@ function render(){
   return`<section style="border-top:6px solid ${t.color}"><label>Nombre del equipo <input data-n="${ti}" value="${esc(t.name)}"></label>DT: ${esc(t.dt||'sin cargar')}
   <label>Formación <select data-f="${ti}">${opts(t.form)}</select></label>
   <div class="row">${['Córners','Faltas','Offsides','Remates'].map(c=>`<button data-c="${c}" data-t="${ti}" title="Sumar">${c}: <b>${t.c[c]||0}</b> +</button><button data-c="${c}" data-t="${ti}" data-d="-1" aria-label="Restar ${c}">−</button>`).join('')}</div>
-  <h2>En cancha</h2>${g.xi.map(li).join('')}<h2>Banco y reemplazados</h2>${g.p.map((_,i)=>g.xi.includes(i)?'':li(i)).join('')}</section>`}).join('');
+  <h2>En cancha</h2>${g.xi.map(li).join('')}<h2>Banco y reemplazados</h2>${g.p.map((_,i)=>g.xi.includes(i)?'':li(i)).join('')}<div class="row"><input id="an${ti}" type="number" min="1" max="99" placeholder="N.º" aria-label="Número del suplente"><input id="am${ti}" placeholder="Nombre y apellido" aria-label="Nombre del suplente"><button data-add="${ti}">+ Agregar suplente</button></div></section>`}).join('');
  $('log').innerHTML=S.log.map((e,i)=>{const g=G[e.t],p=g.p[e.p]||{name:'?'},q=g.p[e.q];
   return`<div class="row" style="justify-content:space-between"><span>${e.m} ${TYPES[e.k]}: ${esc(p.name)}${q?' sale, entra '+esc(q.name):''} (${esc(S.t[e.t].name)})</span><button data-del="${i}" aria-label="Borrar">✕</button></div>`}).reverse().join('')||'Tocá un jugador para anotar la primera incidencia.';
  $('play').textContent=S.since?'Pausar':'Iniciar';
@@ -140,7 +140,10 @@ function config(){
  d.showModal();
 }
 document.querySelector('main').onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset;
- if(a.p!==undefined)player(+a.t,+a.p);
+ if(a.add!==undefined){const i=a.add,n=+$('an'+i).value,name=$('am'+i).value.trim();
+  if(!Number.isInteger(n)||n<1||n>99||G[i].p.some(q=>+q.n==n)){b.textContent='Poné un número libre del 1 al 99';return}
+  S.t[i].sup+='\n'+n+' '+name;render();$('an'+i).focus()}
+ else if(a.p!==undefined)player(+a.t,+a.p);
  else if(a.c){const c=S.t[a.t].c;c[a.c]=Math.max(0,(c[a.c]||0)+(+a.d||1));render()}
  else if(a.del){S.log.splice(+a.del,1);render()}
 };
