@@ -22,7 +22,7 @@ button{cursor:pointer}
 #clock{font-size:30px;font-weight:700;min-width:100px;text-align:center}
 #pitch{position:relative;aspect-ratio:105/68;border:3px solid #fff;background:repeating-linear-gradient(90deg,#2e7d3c 0 10%,#358a45 10% 20%);margin:8px 0}
 #pitch i{position:absolute;border:2px solid #ffffffb0}
-.pl{position:absolute;transform:translate(-50%,-50%);background:none;border:0;padding:0;width:84px;color:#fff;text-align:center;line-height:1.05;text-shadow:0 1px 3px #000}
+.pl{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;position:absolute;transform:translate(-50%,-50%);background:none;border:0;padding:0;width:84px;color:#fff;text-align:center;line-height:1.05;text-shadow:0 1px 3px #000}
 .pl b{display:flex;margin:auto;width:36px;height:36px;border-radius:50%;border:2px solid #fff;align-items:center;justify-content:center;font-size:20px}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 section{background:var(--card);border-radius:8px;padding:10px;min-width:0}
@@ -44,6 +44,7 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);bord
  <button id="play"></button><button id="rc">Reiniciar reloj</button>
  <button id="cfg">Editar equipos</button><button id="undo">Deshacer</button><button id="new">Partido nuevo</button>
 </div>
+<div class="row"><input type="date" id="date" aria-label="Fecha"><input id="comp" placeholder="Torneo y fecha"><button id="keep">Guardar partido</button><button id="hist">Historial</button><button id="sum">Resumen</button><button id="re">Reordenar según formación</button></div>
 <div id="pitch"></div>
 <div class="cols" id="teams"></div>
 <section style="margin-top:10px"><h2>Incidencias</h2><div id="log"></div>
@@ -89,7 +90,8 @@ function render(){
    const pi=g.xi[k],p=g.p[pi];if(!p)continue;
    let x=li?13+(li-1)*(31/(lines.length-2)):4.5,y=(j+.5)*100/n;
    if(ti){x=100-x;y=100-y}
-   h+=`<button class="pl${p.ro?' out':''}" style="left:${vert?y:x}%;top:${vert?x:y}%" data-t="${ti}" data-p="${pi}"><b style="background:${S.t[ti].color}">${esc(p.n)}</b>${last(p)}<br>${icons(p)}</button>`;
+   const P=S.t[ti].pos,o=P&&P.f==S.t[ti].form&&P[k];if(o){x=o.x;y=o.y}
+   h+=`<button class="pl${p.ro?' out':''}" style="left:${vert?y:x}%;top:${vert?x:y}%" data-t="${ti}" data-p="${pi}" data-s="${k}"><b style="background:${S.t[ti].color}">${esc(p.n)}</b>${last(p)}<br>${icons(p)}</button>`;
   }});
  });
  $('pitch').innerHTML=h;
@@ -102,7 +104,7 @@ function render(){
  $('log').innerHTML=S.log.map((e,i)=>{const g=G[e.t],p=g.p[e.p]||{name:'?'},q=g.p[e.q];
   return`<div class="row" style="justify-content:space-between"><span>${e.m} ${TYPES[e.k]}: ${esc(p.name)}${q?' sale, entra '+esc(q.name):''} (${esc(S.t[e.t].name)})</span><button data-del="${i}" aria-label="Borrar">✕</button></div>`}).reverse().join('')||'Tocá un jugador para anotar la primera incidencia.';
  $('play').textContent=S.since?'Pausar':'Iniciar';
- $('per').value=S.per;tick();save();
+ $('per').value=S.per;$('date').value=S.date||(S.date=new Date().toLocaleDateString('en-CA'));$('comp').value=S.comp||'';tick();save();
 }
 const elapsed=()=>S.ms+(S.since?Date.now()-S.since:0);
 function tick(){const s=Math.floor(elapsed()/1000)+S.per*60;$('clock').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
@@ -139,7 +141,7 @@ function config(){
   if(e.target.id=='no')d.close()};
  d.showModal();
 }
-document.querySelector('main').onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset;
+document.querySelector('main').onclick=e=>{const b=e.target.closest('button');if(!b||moved)return;const a=b.dataset;
  if(a.add!==undefined){const i=a.add,n=+$('an'+i).value,name=$('am'+i).value.trim();
   if(!Number.isInteger(n)||n<1||n>99||G[i].p.some(q=>+q.n==n)){b.textContent='Poné un número libre del 1 al 99';return}
   S.t[i].sup+='\n'+n+' '+name;render();$('an'+i).focus()}
@@ -156,6 +158,55 @@ $('per').onchange=e=>{S.per=+e.target.value;S.ms=0;S.since=0;render()};
 $('new').onclick=e=>{const b=e.target;if(b.dataset.sure){S=fresh();delete b.dataset.sure;b.textContent='Partido nuevo';$('notes').value='';render()}else{b.dataset.sure=1;b.textContent='¿Borrar todo? Tocá de nuevo';setTimeout(()=>{delete b.dataset.sure;b.textContent='Partido nuevo'},3000)}};
 $('notes').value=S.notes;$('notes').oninput=e=>{S.notes=e.target.value;save()};
 matchMedia('(max-width:700px)').onchange=render;
+let drag,moved=0;
+$('pitch').onpointerdown=e=>{const el=e.target.closest('.pl');if(!el)return;drag={el,x:e.clientX,y:e.clientY};el.setPointerCapture(e.pointerId)};
+$('pitch').onpointermove=e=>{if(!drag||(!drag.on&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8))return;drag.on=1;
+ const r=$('pitch').getBoundingClientRect(),c=v=>Math.min(96,Math.max(4,v));
+ drag.px=c((e.clientX-r.left)/r.width*100);drag.py=c((e.clientY-r.top)/r.height*100);drag.el.style.left=drag.px+'%';drag.el.style.top=drag.py+'%'};
+$('pitch').onpointerup=$('pitch').onpointercancel=()=>{const d=drag;drag=null;if(!d||!d.on)return;moved=1;
+ const T=S.t[d.el.dataset.t],v=matchMedia('(max-width:700px)').matches;if(!T.pos||T.pos.f!=T.form)T.pos={f:T.form};
+ T.pos[d.el.dataset.s]={x:v?d.py:d.px,y:v?d.px:d.py};setTimeout(()=>{moved=0;render()})};
+$('re').onclick=()=>{S.t.forEach(t=>delete t.pos);render()};
+$('date').onchange=e=>{S.date=e.target.value;save()};
+$('comp').oninput=e=>{S.comp=e.target.value;save()};
+const stats=m=>{const k=S;S=m;compute();const r=G;S=k;compute();return r};
+const title=(m,g)=>`${m.t[0].name} ${g[0].goals} - ${g[1].goals} ${m.t[1].name}`;
+function summary(m){const g=stats(m),nm=(e,i)=>(g[e.t].p[i]||{name:'?'}).name;
+ let s=title(m,g)+'\n'+[m.date,m.comp].filter(Boolean).join(' · ')+'\n';
+ [['Goles',['gol','pen','ec']],['Penales errados',['err']],['Amarillas',['am']],['Rojas',['ro']],['Cambios',['camb']],['Lesiones',['les']]].forEach(([h,ks])=>{const l=[],y={};
+  m.log.forEach(e=>{const id=e.t+'-'+e.p;let k=e.k;if(k=='am'){y[id]=(y[id]||0)+1;if(y[id]==2&&h=='Rojas')k='ro'}
+   if(ks.includes(k))l.push(`${e.m} ${nm(e,e.p)}${k=='camb'?' sale, entra '+nm(e,e.q):''}${e.k=='pen'?' (penal)':e.k=='ec'?' (en contra)':e.k=='am'&&h=='Rojas'?' (doble amarilla)':''} - ${m.t[e.t].name}`)});
+  if(l.length)s+='\n'+h+':\n'+l.join('\n')+'\n'});
+ const c=['Córners','Faltas','Offsides','Remates'].map(n=>`${n}: ${m.t[0].c[n]||0} - ${m.t[1].c[n]||0}`);
+ return s+'\n'+c.join('\n')}
+const copy=(el,b)=>{el.select();const ok=()=>b.textContent='Copiado';navigator.clipboard?navigator.clipboard.writeText(el.value).then(ok,()=>{document.execCommand('copy');ok()}):(document.execCommand('copy'),ok())};
+function showSum(m){const d=$('dlg');d.innerHTML=`<h2>Resumen</h2><textarea id="txt" rows="16">${esc(summary(m))}</textarea><div class="row"><button id="cp">Copiar</button><button id="x">Cerrar</button></div>`;
+ d.onclick=e=>{if(e.target.id=='cp')copy($('txt'),e.target);if(e.target.id=='x')d.close()};if(!d.open)d.showModal()}
+$('sum').onclick=()=>showSum(S);
+let H=[];try{H=JSON.parse(localStorage.getItem('historial'))||[]}catch(e){}
+const saveH=()=>{try{localStorage.setItem('historial',JSON.stringify(H));return true}catch(e){return false}};
+function put(m){const i=H.findIndex(x=>x.id==m.id);if(i<0)H.push(m);else H[i]=m}
+$('keep').onclick=e=>{S.id=S.id||Date.now();put(JSON.parse(JSON.stringify(S)));save();e.target.textContent=saveH()?'Guardado ✓':'No se pudo guardar';setTimeout(()=>$('keep').textContent='Guardar partido',2000)};
+function history(year){const d=$('dlg'),years=[...new Set(H.map(m=>m.date.slice(0,4)))].sort().reverse();year=year||years[0];
+ const L=H.filter(m=>m.date.startsWith(year)).sort((a,b)=>b.date.localeCompare(a.date)),T={};
+ L.forEach(m=>stats(m).forEach((g,i)=>g.p.forEach(p=>{if(p.g||p.am||p.ro){const k=p.name+' ('+m.t[i].name+')',r=T[k]=T[k]||[0,0,0];r[0]+=p.g;r[1]+=p.am;r[2]+=p.ro}})));
+ const top=(i,h)=>`<h2>${h}</h2>`+(Object.entries(T).filter(x=>x[1][i]).sort((a,b)=>b[1][i]-a[1][i]).slice(0,10).map(([k,v])=>`<div>${v[i]} · ${esc(k)}</div>`).join('')||'Sin datos');
+ d.innerHTML=`<h2>Historial</h2>${years.length?`<select id="yr">${years.map(y=>`<option${y==year?' selected':''}>${y}</option>`).join('')}</select> ${L.length} partidos`:'Todavía no guardaste partidos.'}
+ ${L.map(m=>`<div class="row"><span>${esc(m.date)} · ${esc(title(m,stats(m)))}</span><button data-o="${m.id}">Abrir</button><button data-r="${m.id}">Resumen</button><button data-x="${m.id}">Borrar</button></div>`).join('')}
+ ${top(0,'Goleadores')}${top(1,'Amarillas')}${top(2,'Rojas')}
+ <h2>Respaldo</h2><div class="row"><a download="respaldo-partidos.json" href="data:application/json,${encodeURIComponent(JSON.stringify(H))}">Descargar respaldo</a><button id="bk">Copiar respaldo</button></div>
+ <textarea id="imp" rows="2" placeholder="Para restaurar, pegá acá el respaldo"></textarea><input type="file" id="file" accept=".json"><div class="row"><button id="x">Cerrar</button></div>`;
+ const load=t=>{try{JSON.parse(t).forEach(m=>{if(m.id&&m.date&&m.t&&m.log)put(m)});saveH();history()}catch(e){$('imp').value='';$('imp').placeholder='Ese respaldo no es válido'}};
+ d.onchange=e=>{const i=e.target.id;if(i=='yr')history(e.target.value);if(i=='imp')load(e.target.value);if(i=='file')e.target.files[0].text().then(load)};
+ d.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset,find=id=>H.find(m=>m.id==id);
+  if(b.id=='x')d.close();
+  if(b.id=='bk'){$('imp').value=JSON.stringify(H);copy($('imp'),b)}
+  if(a.r)showSum(find(a.r));
+  if((a.o||a.x)&&!a.sure){a.sure=1;b.textContent=a.o?'¿Reemplaza lo de pantalla? Tocá de nuevo':'¿Seguro? Tocá de nuevo';return}
+  if(a.o){S=JSON.parse(JSON.stringify(find(a.o)));S.since=0;$('notes').value=S.notes;d.close();render()}
+  if(a.x){H=H.filter(m=>m.id!=a.x);saveH();history(year)}};
+ if(!d.open)d.showModal()}
+$('hist').onclick=()=>history();
 setInterval(tick,500);render();
 </script>
 </body>
